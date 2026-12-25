@@ -12,6 +12,8 @@ var radio_frequency := 87.5
 var radio_status := "STATIC"
 var trader_stock := 3
 var map_panel: Panel
+var mask_overlay: ColorRect
+var mask_status: Label
 var status_label: Label
 var prompt_label: Label
 var props: Array[Dictionary] = []
@@ -66,6 +68,19 @@ func _build_hud() -> void:
     status_label.add_theme_font_size_override("font_size", 15)
     status_label.add_theme_color_override("font_color", Color(0.72, 0.88, 0.80))
     root.add_child(status_label)
+    mask_overlay = ColorRect.new()
+    mask_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    mask_overlay.color = Color(0.12, 0.19, 0.16, 0.22)
+    mask_overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+    mask_overlay.visible = false
+    root.add_child(mask_overlay)
+    mask_status = Label.new()
+    mask_status.text = "RESPIRATOR SEALED  //  VISOR ACTIVE"
+    mask_status.position = Vector2(22, 274)
+    mask_status.add_theme_font_size_override("font_size", 14)
+    mask_status.add_theme_color_override("font_color", Color(0.72, 0.95, 0.82))
+    mask_status.visible = false
+    root.add_child(mask_status)
     prompt_label = Label.new()
     prompt_label.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
     prompt_label.position = Vector2(-190, -65)
@@ -115,6 +130,8 @@ func tick(delta: float) -> void:
         filter_health = maxf(0.0, filter_health - delta * (0.10 if emission_active or storm else 0.025))
         if filter_health <= 0.0:
             mask_on = false
+            mask_overlay.visible = false
+            mask_status.visible = false
     if emission_active and not sheltered:
         game.radiation_level += delta * (2.5 if mask_on else 7.0)
         if not mask_on:
@@ -157,6 +174,7 @@ func interact() -> void:
             inventory["RATIONS"] = int(inventory["RATIONS"]) + 2
             inventory["FILTER"] = int(inventory["FILTER"]) + 1
             inventory["SCRAP"] = int(inventory["SCRAP"]) + 2
+            filter_health = minf(100.0, filter_health + 65.0)
             game.objective_text = "CACHE SECURED // RATIONS +2 FILTER +1 SCRAP +2"
         "medkit":
             inventory["MEDKIT"] = int(inventory["MEDKIT"]) + 1
@@ -208,6 +226,8 @@ func sheltered() -> bool:
 
 func toggle_mask() -> void:
     mask_on = not mask_on
+    mask_overlay.visible = mask_on
+    mask_status.visible = mask_on
     if mask_on and filter_health <= 0.0:
         mask_on = false
         game.objective_text = "FILTER EMPTY // FIND A NEW FILTER"
