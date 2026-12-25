@@ -1,6 +1,6 @@
 extends Node
 
-var game: Node3D
+var game
 var inventory := {"MEDKIT": 2, "WATER": 2, "RATIONS": 2, "SCRAP": 0, "FILTER": 1}
 var mask_on := false
 var filter_health := 100.0
