@@ -51,6 +51,11 @@ var player_health := 100.0
 var mutant_attack_timers: Dictionary = {}
 var objective_text := "FIND THE SIGNAL"
 var objective_label: Label
+var flashlight_light: SpotLight3D
+var flashlight_on := false
+var flashlight_battery := 100.0
+var shelter_label: Label
+var inside_shelter := false
 
 func _ready() -> void:
     _world()
@@ -156,6 +161,7 @@ func _world() -> void:
     _build_street_lamps()
     _build_anomaly_zones()
     _build_building_details()
+    _build_city_dressing()
 
 func _build_building_details() -> void:
     var window_material := StandardMaterial3D.new()
@@ -369,6 +375,15 @@ func _player() -> void:
     camera.fov = 86.0
     pivot.add_child(camera)
     _build_first_person_viewmodel()
+    flashlight_light = SpotLight3D.new()
+    flashlight_light.position = Vector3(0.0, -0.08, -0.12)
+    flashlight_light.light_color = Color(0.78, 0.88, 1.0)
+    flashlight_light.light_energy = 2.6
+    flashlight_light.spot_range = 24.0
+    flashlight_light.spot_angle = 34.0
+    flashlight_light.shadow_enabled = false
+    flashlight_light.visible = false
+    camera.add_child(flashlight_light)
     
 func _build_first_person_viewmodel() -> void:
     first_person_arms = Node3D.new()
@@ -475,6 +490,11 @@ func _ui() -> void:
     objective_label.position = Vector2(22, 156)
     objective_label.add_theme_font_size_override("font_size", 17)
     root.add_child(objective_label)
+    shelter_label = Label.new()
+    shelter_label.position = Vector2(22, 184)
+    shelter_label.add_theme_font_size_override("font_size", 15)
+    shelter_label.add_theme_color_override("font_color", Color(0.55, 0.88, 0.78))
+    root.add_child(shelter_label)
     var cross := Label.new()
     cross.text = "+"
     cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -488,6 +508,7 @@ func _ui() -> void:
     _button(root, "RUN", Vector2(-385, -145), Vector2(105, 78), _toggle_sprint)
     _button(root, "SCAN", Vector2(-385, -55), Vector2(105, 60), _scan_anomalies)
     _button(root, "SUPPLY", Vector2(-500, -55), Vector2(105, 60), _use_supply)
+    _button(root, "LIGHT", Vector2(-500, -145), Vector2(105, 78), _toggle_flashlight)
     var hint := Label.new()
     hint.text = "LEFT: MOVE     RIGHT: LOOK"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -575,12 +596,24 @@ func _process(delta: float) -> void:
                 anomaly_status = "GRAVITY DISTORTION"
     if closest_anomaly < 3.2:
         player.velocity.y += sin(animation_clock * 8.0) * 0.45
+    inside_shelter = player.global_position.distance_to(Vector3(0.0, 0.0, -43.0)) < 5.2
+    if inside_shelter:
+        radiation_level = maxf(0.0, radiation_level - delta * 8.0)
+        player_health = minf(100.0, player_health + delta * 0.45)
+    if flashlight_on:
+        flashlight_battery = maxf(0.0, flashlight_battery - delta * 0.42)
+        if flashlight_battery <= 0.0:
+            flashlight_on = false
+            flashlight_light.visible = false
+    else:
+        flashlight_battery = minf(100.0, flashlight_battery + delta * 0.035)
     if is_instance_valid(geiger_label):
         var clicks := int(clampf(radiation_level * 2.0, 0.0, 30.0))
         geiger_label.text = "GEIGER  %02d CPM" % clicks
         anomaly_label.text = "FIELD: " + anomaly_status
         artifact_label.text = "ARTIFACTS: %d  |  %s" % [artifacts, artifact_effect]
         needs_label.text = "FOOD %03d   WATER %03d   FATIGUE %03d" % [int(hunger), int(hydration), int(sleepiness)]
+        shelter_label.text = ("SAFE ZONE  |  RECOVERY ACTIVE" if inside_shelter else "FLASHLIGHT %03d%%" % int(flashlight_battery))
     if not is_instance_valid(player_visual):
         return
     var moving := move_input.length() > 0.08
@@ -698,6 +731,77 @@ func _spawn_tracer(start: Vector3, finish: Vector3) -> void:
     tracer.material_override = material
     add_child(tracer)
     get_tree().create_timer(0.07).timeout.connect(tracer.queue_free)
+
+func _toggle_flashlight() -> void:
+    if flashlight_battery <= 1.0:
+        return
+    flashlight_on = not flashlight_on
+    flashlight_light.visible = flashlight_on
+
+func _build_city_dressing() -> void:
+    # Ruined-city dressing: road paint, wrecks, rubble, a fully walk-in shelter.
+    var road_paint := StandardMaterial3D.new()
+    road_paint.albedo_color = Color(0.48, 0.43, 0.31)
+    road_paint.roughness = 0.95
+    for z in range(-42, 43, 12):
+        var stripe := MeshInstance3D.new()
+        var stripe_mesh := BoxMesh.new()
+        stripe_mesh.size = Vector3(0.13, 0.018, 3.2)
+        stripe.mesh = stripe_mesh
+        stripe.position = Vector3(0.0, 0.025, float(z))
+        stripe.material_override = road_paint
+        add_child(stripe)
+    for i in range(7):
+        var wreck_x := -5.2 if i % 2 == 0 else 5.1
+        var wreck_z := -34.0 + float(i) * 11.0
+        _block(Vector3(wreck_x, 0.72, wreck_z), Vector3(2.4, 0.9, 4.1), Color(0.105, 0.13, 0.13), true)
+        _block(Vector3(wreck_x, 1.22, wreck_z), Vector3(1.95, 0.38, 1.8), Color(0.075, 0.095, 0.10), false)
+        for wheel_side in [-1.0, 1.0]:
+            var wheel := MeshInstance3D.new()
+            var wheel_mesh := CylinderMesh.new()
+            wheel_mesh.top_radius = 0.34
+            wheel_mesh.bottom_radius = 0.34
+            wheel_mesh.height = 0.16
+            wheel.mesh = wheel_mesh
+            wheel.rotation.z = deg_to_rad(90)
+            wheel.position = Vector3(wreck_x + wheel_side * 1.12, 0.38, wreck_z + 1.15)
+            var rubber := StandardMaterial3D.new()
+            rubber.albedo_color = Color(0.025, 0.03, 0.03)
+            wheel.material_override = rubber
+            add_child(wheel)
+    for i in range(24):
+        var x := float((i * 13) % 19) - 9.0
+        var z := float((i * 17) % 88) - 44.0
+        _block(Vector3(x, 0.16, z), Vector3(0.55 + float(i % 3) * 0.22, 0.3, 0.48), Color(0.25, 0.27, 0.25), false)
+    _build_shelter()
+
+func _build_shelter() -> void:
+    var concrete := Color(0.19, 0.23, 0.23)
+    var trim := Color(0.34, 0.39, 0.36)
+    _block(Vector3(0, -0.08, -43), Vector3(12, 0.25, 12), Color(0.12, 0.15, 0.15), true)
+    _block(Vector3(0, 2.1, -48.8), Vector3(12, 4.2, 0.4), concrete, true)
+    _block(Vector3(-5.8, 2.1, -43), Vector3(0.4, 4.2, 12), concrete, true)
+    _block(Vector3(5.8, 2.1, -43), Vector3(0.4, 4.2, 12), concrete, true)
+    _block(Vector3(0, 4.25, -43), Vector3(12, 0.35, 12), Color(0.12, 0.15, 0.15), true)
+    _block(Vector3(-4.15, 2.1, -37.2), Vector3(3.7, 4.2, 0.4), concrete, true)
+    _block(Vector3(4.15, 2.1, -37.2), Vector3(3.7, 4.2, 0.4), concrete, true)
+    _block(Vector3(0, 0.12, -43), Vector3(0.12, 0.08, 10.8), trim, false)
+    _block(Vector3(-2.2, 0.55, -46.4), Vector3(1.4, 1.0, 1.1), Color(0.22, 0.25, 0.23), true)
+    _block(Vector3(2.4, 0.45, -46.2), Vector3(1.1, 0.8, 1.1), Color(0.28, 0.24, 0.17), true)
+    var beacon := OmniLight3D.new()
+    beacon.position = Vector3(0, 3.2, -40.5)
+    beacon.light_color = Color(0.18, 0.9, 0.68)
+    beacon.light_energy = 1.5
+    beacon.omni_range = 10.0
+    add_child(beacon)
+    var sign := Label3D.new()
+    sign.text = "SAFE ZONE  //  SECTOR 07"
+    sign.position = Vector3(0, 3.35, -36.85)
+    sign.font_size = 48
+    sign.modulate = Color(0.48, 1.0, 0.78)
+    sign.outline_size = 8
+    sign.pixel_size = 0.008
+    add_child(sign)
 
 func _use_supply() -> void:
     hunger = minf(100.0, hunger + 28.0)
