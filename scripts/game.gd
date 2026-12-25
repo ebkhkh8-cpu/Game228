@@ -96,6 +96,11 @@ func _ready() -> void:
     _spawn_mutant(Vector3(4.0, 0.9, -28.0))
     _spawn_mutant(Vector3(-10.0, 0.9, -42.0))
 
+    var campaign := Node.new()
+    campaign.set_script(preload("res://scripts/campaign_systems.gd"))
+    add_child(campaign)
+    campaign.setup(self)
+
 func _spawn_mutant(origin: Vector3) -> void:
     var mutant := CharacterBody3D.new()
     mutant.position = origin
