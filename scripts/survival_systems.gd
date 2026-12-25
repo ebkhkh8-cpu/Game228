@@ -225,14 +225,22 @@ func sheltered() -> bool:
     return game.player.global_position.distance_to(Vector3(0, 0, -43)) < 5.2
 
 func toggle_mask() -> void:
-    mask_on = not mask_on
-    mask_overlay.visible = mask_on
-    mask_status.visible = mask_on
-    if mask_on and filter_health <= 0.0:
+    if mask_on:
         mask_on = false
-        game.objective_text = "FILTER EMPTY // FIND A NEW FILTER"
-    else:
-        game.objective_text = "RESPIRATOR SEALED" if mask_on else "RESPIRATOR REMOVED"
+        mask_overlay.visible = false
+        mask_status.visible = false
+        game.objective_text = "RESPIRATOR REMOVED"
+        return
+    if filter_health <= 0.0:
+        if int(inventory["FILTER"]) <= 0:
+            game.objective_text = "FILTER EMPTY // FIND A REPLACEMENT"
+            return
+        inventory["FILTER"] = int(inventory["FILTER"]) - 1
+        filter_health = 100.0
+    mask_on = true
+    mask_overlay.visible = true
+    mask_status.visible = true
+    game.objective_text = "RESPIRATOR SEALED"
 
 func toggle_map() -> void:
     map_panel.visible = not map_panel.visible
