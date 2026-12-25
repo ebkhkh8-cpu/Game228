@@ -20,6 +20,7 @@ var day_clock := 0.5
 var day_brightness := 1.0
 var world_environment: Environment
 var sun_light: DirectionalLight3D
+var street_lights: Array[OmniLight3D] = []
 var animation_clock := 0.0
 var player_visual: Node3D
 var player_left_leg: MeshInstance3D
@@ -90,6 +91,63 @@ func _world() -> void:
         _block(Vector3(i * 11 + 5, 2, 16), Vector3(5, 4, 8), Color(0.19, 0.21, 0.20), true)
     for i in range(16):
         _block(Vector3(float((i * 17) % 35) - 17, 0.7, float((i * 23) % 80) - 40), Vector3(2.2, 1.4, 1.2), Color(0.29, 0.30, 0.28), true)
+    _build_street_lamps()
+
+func _build_street_lamps() -> void:
+    street_lights.clear()
+    for z in range(-36, 37, 18):
+        _add_street_lamp(Vector3(-7.2, 0, float(z)))
+        _add_street_lamp(Vector3(7.2, 0, float(z)))
+
+func _add_street_lamp(origin: Vector3) -> void:
+    var lamp_root := Node3D.new()
+    lamp_root.position = origin
+    var pole := MeshInstance3D.new()
+    var pole_mesh := CylinderMesh.new()
+    pole_mesh.top_radius = 0.055
+    pole_mesh.bottom_radius = 0.11
+    pole_mesh.height = 4.6
+    pole.mesh = pole_mesh
+    pole.position.y = 2.3
+    var pole_material := StandardMaterial3D.new()
+    pole_material.albedo_color = Color(0.11, 0.13, 0.14)
+    pole_material.metallic = 0.65
+    pole_material.roughness = 0.62
+    pole.material_override = pole_material
+    lamp_root.add_child(pole)
+
+    var direction := 1.0 if origin.x < 0.0 else -1.0
+    var arm := MeshInstance3D.new()
+    var arm_mesh := BoxMesh.new()
+    arm_mesh.size = Vector3(1.0, 0.10, 0.10)
+    arm.mesh = arm_mesh
+    arm.position = Vector3(direction * 0.43, 4.42, 0)
+    arm.material_override = pole_material
+    lamp_root.add_child(arm)
+
+    var fixture := MeshInstance3D.new()
+    var fixture_mesh := SphereMesh.new()
+    fixture_mesh.radius = 0.17
+    fixture_mesh.height = 0.28
+    fixture.mesh = fixture_mesh
+    fixture.position = Vector3(direction * 0.88, 4.34, 0)
+    var fixture_material := StandardMaterial3D.new()
+    fixture_material.albedo_color = Color(1.0, 0.78, 0.52)
+    fixture_material.emission_enabled = true
+    fixture_material.emission = Color(1.0, 0.58, 0.24)
+    fixture_material.emission_energy_multiplier = 0.35
+    fixture.material_override = fixture_material
+    lamp_root.add_child(fixture)
+
+    var light := OmniLight3D.new()
+    light.position = fixture.position
+    light.light_color = Color(1.0, 0.72, 0.48)
+    light.omni_range = 13.0
+    light.light_energy = 0.0
+    light.shadow_enabled = false
+    lamp_root.add_child(light)
+    street_lights.append(light)
+    add_child(lamp_root)
 
 func _block(pos: Vector3, size: Vector3, color: Color, solid: bool) -> void:
     var root: Node3D
@@ -265,6 +323,10 @@ func _process(delta: float) -> void:
     sun_light.rotation_degrees.x = -25.0 - (1.0 - day_brightness) * 130.0
     world_environment.ambient_light_energy = 0.22 + day_brightness * 0.48
     world_environment.fog_density = 0.003 + (1.0 - day_brightness) * 0.003
+    var night_lamp_energy := clampf((0.62 - day_brightness) * 2.0, 0.0, 1.1)
+    for street_light in street_lights:
+        if is_instance_valid(street_light):
+            street_light.light_energy = night_lamp_energy
     if not is_instance_valid(player_visual):
         return
     var moving := move_input.length() > 0.08
