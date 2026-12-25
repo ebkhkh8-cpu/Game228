@@ -29,6 +29,8 @@ func _build_world_items() -> void:
     _add_item("MEDICAL CASE", Vector3(8, 0, -18), Color(0.55, 0.16, 0.14), "medkit")
     _add_item("WATER CANISTER", Vector3(6, 0, -35), Color(0.12, 0.35, 0.48), "water")
     _add_item("SIGNAL RELAY", Vector3(-8, 0, -27), Color(0.20, 0.48, 0.43), "relay")
+    _add_item("SIGNAL CORE", Vector3(-3, 0, -18), Color(0.16, 0.78, 0.68), "core")
+    _add_item("BUNKER CONSOLE", Vector3(0, 0, -46), Color(0.18, 0.66, 0.50), "terminal")
     _add_item("GENERATOR", Vector3(3, 0, -45), Color(0.36, 0.39, 0.35), "generator")
     _add_item("TRADER", Vector3(4, 0, -47), Color(0.55, 0.43, 0.24), "trader")
     _add_item("REST POINT", Vector3(-2, 0, -46), Color(0.26, 0.31, 0.29), "rest")
@@ -196,6 +198,18 @@ func interact() -> void:
             for lamp in game.street_lights:
                 if is_instance_valid(lamp):
                     lamp.light_energy = maxf(lamp.light_energy, 0.65)
+        "core":
+            if not generator_on:
+                game.objective_text = "SIGNAL CORE LOCKED // RESTORE THE GENERATOR FIRST"
+                return
+            quest_stage = maxi(quest_stage, 3)
+            game.objective_text = "SIGNAL CORE RECOVERED // RETURN TO THE BUNKER"
+        "terminal":
+            if quest_stage < 3:
+                game.objective_text = "BUNKER CONSOLE // SIGNAL CORE REQUIRED"
+                return
+            quest_stage = 4
+            game.objective_text = "SIGNAL RESTORED // SECTOR 07 SECURED"
         "trader":
             if int(inventory["SCRAP"]) >= 2 and trader_stock > 0:
                 inventory["SCRAP"] = int(inventory["SCRAP"]) - 2
