@@ -38,8 +38,13 @@ jobs:
       - name: Install Godot export templates
         run: |
           mkdir -p ~/.local/share/godot/export_templates/4.4.1.stable
-          curl -L https://downloads.tuxfamily.org/godotengine/4.4.1/Godot_v4.4.1-stable_export_templates.tpz -o /tmp/templates.tpz
+          curl --fail --location --retry 5 --retry-all-errors --retry-delay 2 \
+            https://github.com/godotengine/godot/releases/download/4.4.1-stable/Godot_v4.4.1-stable_export_templates.tpz \
+            --output /tmp/templates.tpz
+          test "$(stat -c%s /tmp/templates.tpz)" -gt 10000000
+          unzip -tq /tmp/templates.tpz
           unzip -q /tmp/templates.tpz -d /tmp/godot-templates
+          test -d /tmp/godot-templates/templates
           cp /tmp/godot-templates/templates/* ~/.local/share/godot/export_templates/4.4.1.stable/
       - name: Create debug signing key
         run: |
