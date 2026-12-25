@@ -589,8 +589,6 @@ func _process(delta: float) -> void:
         if is_instance_valid(street_light):
             street_light.light_energy = night_lamp_energy
     recoil_amount = move_toward(recoil_amount, 0.0, delta * 2.8)
-    if is_instance_valid(survival_systems):
-        survival_systems.tick(delta)
     if is_instance_valid(weapon_model):
         weapon_model.position.y = -0.30 + recoil_amount * 0.12
         weapon_model.position.z = -0.82 + recoil_amount * 0.16
@@ -612,6 +610,8 @@ func _process(delta: float) -> void:
     if inside_shelter:
         radiation_level = maxf(0.0, radiation_level - delta * 8.0)
         player_health = minf(100.0, player_health + delta * 0.45)
+    if is_instance_valid(survival_systems):
+        survival_systems.tick(delta)
     if flashlight_on:
         flashlight_battery = maxf(0.0, flashlight_battery - delta * 0.42)
         if flashlight_battery <= 0.0:
