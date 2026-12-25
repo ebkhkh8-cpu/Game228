@@ -46,6 +46,11 @@ var sleepiness := 0.0
 var wetness := 0.0
 var needs_label: Label
 var artifact_effect := "NONE"
+var mutants: Array[CharacterBody3D] = []
+var player_health := 100.0
+var mutant_attack_timers: Dictionary = {}
+var objective_text := "FIND THE SIGNAL"
+var objective_label: Label
 
 func _ready() -> void:
     _world()
@@ -83,6 +88,45 @@ func _ready() -> void:
         target.position = Vector3(i * 4 - 8, 0.9, -12 - (i % 2) * 7)
         add_child(target)
         targets.append(target)
+    _spawn_mutant(Vector3(4.0, 0.9, -28.0))
+    _spawn_mutant(Vector3(-10.0, 0.9, -42.0))
+
+func _spawn_mutant(origin: Vector3) -> void:
+    var mutant := CharacterBody3D.new()
+    mutant.position = origin
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.48
+    shape.height = 1.9
+    collision.shape = shape
+    mutant.add_child(collision)
+    var body := MeshInstance3D.new()
+    var body_mesh := CapsuleMesh.new()
+    body_mesh.radius = 0.48
+    body_mesh.height = 1.9
+    body.mesh = body_mesh
+    var hide_material := StandardMaterial3D.new()
+    hide_material.albedo_color = Color(0.13, 0.20, 0.16)
+    hide_material.roughness = 1.0
+    body.material_override = hide_material
+    mutant.add_child(body)
+    for side in [-1.0, 1.0]:
+        var eye := MeshInstance3D.new()
+        var eye_mesh := SphereMesh.new()
+        eye_mesh.radius = 0.075
+        eye_mesh.height = 0.15
+        eye.mesh = eye_mesh
+        eye.position = Vector3(side * 0.17, 0.42, -0.37)
+        var eye_material := StandardMaterial3D.new()
+        eye_material.albedo_color = Color(0.85, 0.32, 0.08)
+        eye_material.emission_enabled = true
+        eye_material.emission = Color(0.75, 0.12, 0.025)
+        eye_material.emission_energy_multiplier = 1.8
+        eye.material_override = eye_material
+        mutant.add_child(eye)
+    add_child(mutant)
+    mutants.append(mutant)
+    mutant_attack_timers[mutant.get_instance_id()] = 0.0
 
 func _world() -> void:
     var env := WorldEnvironment.new()
@@ -427,6 +471,10 @@ func _ui() -> void:
     needs_label.position = Vector2(22, 130)
     needs_label.add_theme_font_size_override("font_size", 16)
     root.add_child(needs_label)
+    objective_label = Label.new()
+    objective_label.position = Vector2(22, 156)
+    objective_label.add_theme_font_size_override("font_size", 17)
+    root.add_child(objective_label)
     var cross := Label.new()
     cross.text = "+"
     cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -554,6 +602,8 @@ func _process(delta: float) -> void:
             target_visual.rotation.z = sin(animation_clock * 1.15 + float(i)) * 0.018
     if is_instance_valid(hud):
         _status()
+    if is_instance_valid(objective_label):
+        objective_label.text = "OBJECTIVE: " + objective_text
 
 func _physics_process(delta: float) -> void:
     var input := move_input
@@ -576,6 +626,37 @@ func _physics_process(delta: float) -> void:
     if not player.is_on_floor():
         player.velocity.y -= 22.0 * delta
     player.move_and_slide()
+    _update_mutants(delta)
+
+func _update_mutants(delta: float) -> void:
+    for mutant in mutants:
+        if not is_instance_valid(mutant):
+            continue
+        var distance := mutant.global_position.distance_to(player.global_position)
+        var loud := sprint_enabled or weapon == 0
+        if distance < 20.0 or (loud and distance < 32.0):
+            var to_player := player.global_position - mutant.global_position
+            to_player.y = 0.0
+            var direction_to_player := to_player.normalized()
+            mutant.velocity.x = direction_to_player.x * 2.15
+            mutant.velocity.z = direction_to_player.z * 2.15
+            mutant.look_at(Vector3(player.global_position.x, mutant.global_position.y, player.global_position.z))
+            if distance < 1.35:
+                var timer_id := mutant.get_instance_id()
+                var cooldown: float = mutant_attack_timers.get(timer_id, 0.0)
+                cooldown -= delta
+                if cooldown <= 0.0:
+                    player_health = maxf(0.0, player_health - 7.0)
+                    cooldown = 1.35
+                mutant_attack_timers[timer_id] = cooldown
+            else:
+                mutant_attack_timers[mutant.get_instance_id()] = 0.0
+        else:
+            mutant.velocity.x = move_toward(mutant.velocity.x, 0.0, delta * 2.0)
+            mutant.velocity.z = move_toward(mutant.velocity.z, 0.0, delta * 2.0)
+        if not mutant.is_on_floor():
+            mutant.velocity.y -= 22.0 * delta
+        mutant.move_and_slide()
 
 func _fire() -> void:
     if weapon == 1:
@@ -683,4 +764,4 @@ func _toggle_sprint() -> void:
 func _status() -> void:
     var names := ["RIFLE", "MELEE", "THROW"]
     var phase := "NIGHT" if day_brightness < 0.32 else "DAY"
-    hud.text = "DEAD ZONE   |   %s   |   HP 100   |   STA %03d   |   %s   |   AMMO %02d   |   TARGETS %d" % [phase, int(stamina), names[weapon], ammo, targets.size()]
+    hud.text = "DEAD ZONE   |   %s   |   HP %03d   |   STA %03d   |   %s   |   AMMO %02d   |   MUTANTS %d" % [phase, int(player_health), int(stamina), names[weapon], ammo, mutants.size()]
