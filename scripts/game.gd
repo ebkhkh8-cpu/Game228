@@ -284,6 +284,8 @@ func _process(delta: float) -> void:
         var target_visual := target_visuals[i]
         if is_instance_valid(target_visual):
             target_visual.rotation.z = sin(animation_clock * 1.15 + float(i)) * 0.018
+    if is_instance_valid(hud):
+        _status()
 
 func _physics_process(delta: float) -> void:
     var input := move_input
