@@ -1,0 +1,224 @@
+extends Node3D
+
+const SPEED := 5.0
+var player: CharacterBody3D
+var camera: Camera3D
+var yaw := 0.0
+var pitch := -0.15
+var move_input := Vector2.ZERO
+var move_finger := -1
+var look_finger := -1
+var last_look := Vector2.ZERO
+var ammo := 24
+var weapon := 0
+var targets: Array[Node3D] = []
+var hud: Label
+
+func _ready() -> void:
+    _world()
+    _player()
+    _ui()
+    for i in range(5):
+        var target := MeshInstance3D.new()
+        var mesh := CapsuleMesh.new()
+        mesh.radius = 0.42
+        mesh.height = 1.8
+        target.mesh = mesh
+        var mat := StandardMaterial3D.new()
+        mat.albedo_color = Color(0.45, 0.20, 0.16)
+        target.material_override = mat
+        target.position = Vector3(i * 4 - 8, 0.9, -12 - (i % 2) * 7)
+        add_child(target)
+        targets.append(target)
+
+func _world() -> void:
+    var env := WorldEnvironment.new()
+    var e := Environment.new()
+    e.background_mode = Environment.BG_SKY
+    e.sky = Sky.new()
+    e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
+    e.ambient_light_color = Color(0.48, 0.53, 0.60)
+    e.ambient_light_energy = 0.7
+    env.environment = e
+    add_child(env)
+    var sun := DirectionalLight3D.new()
+    sun.rotation_degrees = Vector3(-48, -30, 0)
+    sun.shadow_enabled = true
+    add_child(sun)
+    _block(Vector3(0, -0.6, 0), Vector3(100, 1, 100), Color(0.16, 0.18, 0.16), true)
+    _block(Vector3(0, -0.02, 0), Vector3(12, 0.06, 100), Color(0.08, 0.09, 0.10), false)
+    for i in range(-4, 5):
+        _block(Vector3(i * 11, 3, -18), Vector3(7, 6, 9), Color(0.22, 0.24, 0.23), true)
+        _block(Vector3(i * 11 + 5, 2, 16), Vector3(5, 4, 8), Color(0.19, 0.21, 0.20), true)
+    for i in range(16):
+        _block(Vector3(float((i * 17) % 35) - 17, 0.7, float((i * 23) % 80) - 40), Vector3(2.2, 1.4, 1.2), Color(0.29, 0.30, 0.28), true)
+
+func _block(pos: Vector3, size: Vector3, color: Color, solid: bool) -> void:
+    var root: Node3D
+    if solid:
+        var body := StaticBody3D.new()
+        var collision := CollisionShape3D.new()
+        var shape := BoxShape3D.new()
+        shape.size = size
+        collision.shape = shape
+        body.add_child(collision)
+        root = body
+    else:
+        root = Node3D.new()
+    var visual := MeshInstance3D.new()
+    var box := BoxMesh.new()
+    box.size = size
+    visual.mesh = box
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.95
+    visual.material_override = material
+    root.add_child(visual)
+    root.position = pos
+    add_child(root)
+
+func _player() -> void:
+    player = CharacterBody3D.new()
+    player.position = Vector3(0, 1.1, 8)
+    var collision := CollisionShape3D.new()
+    var shape := CapsuleShape3D.new()
+    shape.radius = 0.4
+    shape.height = 1.8
+    collision.shape = shape
+    player.add_child(collision)
+    var visual := MeshInstance3D.new()
+    var capsule := CapsuleMesh.new()
+    capsule.radius = 0.4
+    capsule.height = 1.8
+    visual.mesh = capsule
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.10, 0.16, 0.17)
+    visual.material_override = material
+    player.add_child(visual)
+    add_child(player)
+    var pivot := Node3D.new()
+    pivot.position.y = 0.6
+    player.add_child(pivot)
+    camera = Camera3D.new()
+    camera.position = Vector3(0, 2.0, 5.8)
+    camera.rotation.x = deg_to_rad(-12)
+    camera.current = true
+    pivot.add_child(camera)
+
+func _ui() -> void:
+    var layer := CanvasLayer.new()
+    add_child(layer)
+    var root := Control.new()
+    root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+    layer.add_child(root)
+    hud = Label.new()
+    hud.position = Vector2(22, 18)
+    hud.add_theme_font_size_override("font_size", 22)
+    root.add_child(hud)
+    var cross := Label.new()
+    cross.text = "+"
+    cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
+    cross.position = Vector2(-8, -16)
+    cross.add_theme_font_size_override("font_size", 28)
+    root.add_child(cross)
+    _button(root, "FIRE", Vector2(-145, -145), Vector2(110, 78), _fire)
+    _button(root, "RELOAD", Vector2(-270, -105), Vector2(105, 60), _reload)
+    _button(root, "JUMP", Vector2(-145, -55), Vector2(90, 60), _jump)
+    _button(root, "SWAP", Vector2(-270, -35), Vector2(90, 60), _swap)
+    var hint := Label.new()
+    hint.text = "LEFT: MOVE     RIGHT: LOOK"
+    hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+    hint.position = Vector2(20, -35)
+    root.add_child(hint)
+    _status()
+
+func _button(root: Control, title: String, offset: Vector2, dimensions: Vector2, callback: Callable) -> void:
+    var b := Button.new()
+    b.text = title
+    b.size = dimensions
+    b.anchor_left = 1
+    b.anchor_right = 1
+    b.anchor_top = 1
+    b.anchor_bottom = 1
+    b.position = offset
+    b.add_theme_font_size_override("font_size", 18)
+    b.pressed.connect(callback)
+    root.add_child(b)
+
+func _input(event: InputEvent) -> void:
+    var screen_width := get_viewport().get_visible_rect().size.x
+    if event is InputEventScreenTouch:
+        if event.pressed:
+            if event.position.x < screen_width * 0.45 and move_finger == -1:
+                move_finger = event.index
+            elif look_finger == -1:
+                look_finger = event.index
+                last_look = event.position
+        else:
+            if event.index == move_finger:
+                move_finger = -1
+                move_input = Vector2.ZERO
+            if event.index == look_finger:
+                look_finger = -1
+    elif event is InputEventScreenDrag:
+        if event.index == move_finger:
+            move_input = Vector2(event.relative.x, event.relative.y).limit_length(85) / 85.0
+        elif event.index == look_finger:
+            var delta := event.position - last_look
+            yaw -= delta.x * 0.003
+            pitch = clampf(pitch - delta.y * 0.003, -0.65, 0.18)
+            last_look = event.position
+            player.rotation.y = yaw
+            camera.rotation.x = pitch
+    elif event is InputEventMouseMotion and Input.is_mouse_button_pressed(MOUSE_BUTTON_RIGHT):
+        yaw -= event.relative.x * 0.003
+        pitch = clampf(pitch - event.relative.y * 0.003, -0.65, 0.18)
+        player.rotation.y = yaw
+        camera.rotation.x = pitch
+
+func _physics_process(delta: float) -> void:
+    var input := move_input
+    if Input.is_key_pressed(KEY_W): input.y -= 1
+    if Input.is_key_pressed(KEY_S): input.y += 1
+    if Input.is_key_pressed(KEY_A): input.x -= 1
+    if Input.is_key_pressed(KEY_D): input.x += 1
+    var direction := (player.transform.basis * Vector3(input.x, 0, input.y)).normalized()
+    player.velocity.x = direction.x * SPEED
+    player.velocity.z = direction.z * SPEED
+    if not player.is_on_floor():
+        player.velocity.y -= 22.0 * delta
+    player.move_and_slide()
+
+func _fire() -> void:
+    if ammo <= 0:
+        _reload()
+        return
+    ammo -= 1
+    var start := camera.global_position
+    var finish := start + -camera.global_transform.basis.z * 70.0
+    var query := PhysicsRayQueryParameters3D.create(start, finish)
+    query.exclude = [player]
+    var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    if not hit.is_empty():
+        for target in targets:
+            if is_instance_valid(target) and hit.collider == target:
+                targets.erase(target)
+                target.queue_free()
+                break
+    _status()
+
+func _reload() -> void:
+    ammo = 24
+    _status()
+
+func _jump() -> void:
+    if player.is_on_floor():
+        player.velocity.y = 7.0
+
+func _swap() -> void:
+    weapon = (weapon + 1) % 3
+    _status()
+
+func _status() -> void:
+    var names := ["RIFLE", "MELEE", "THROW"]
+    hud.text = "DEAD ZONE   |   HP 100   |   %s   |   AMMO %02d   |   TARGETS %d" % [names[weapon], ammo, targets.size()]
