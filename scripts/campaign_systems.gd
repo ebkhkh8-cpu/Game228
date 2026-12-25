@@ -145,6 +145,9 @@ func _build_overlay() -> void:
     _make_button(root, "JOURNAL", Vector2(-310, -235), Vector2(135, 62), _toggle_journal)
     _make_button(root, "MASK", Vector2(-460, -235), Vector2(135, 62), _toggle_mask)
     _make_button(root, "MAP", Vector2(-310, -165), Vector2(135, 58), _toggle_map)
+    _make_button(root, "BANDAGE", Vector2(-160, -165), Vector2(135, 58), _use_bandage)
+    _make_button(root, "DRINK", Vector2(-460, -165), Vector2(135, 58), _drink_water)
+    _make_button(root, "EAT", Vector2(-610, -165), Vector2(135, 58), _eat_ration)
 
 func _make_button(root: Control, title: String, offset: Vector2, dimensions: Vector2, action: Callable) -> void:
     var button := Button.new()
@@ -234,7 +237,38 @@ func _complete_mission(index: int) -> void:
 func _add_item(item: String, amount: int) -> void:
     inventory[item] = int(inventory.get(item, 0)) + amount
 
+func _use_bandage() -> void:
+    if int(inventory.get("BANDAGE", 0)) <= 0 or game.player_health >= 100.0:
+        _toast("NO BANDAGE NEEDED")
+        return
+    inventory["BANDAGE"] -= 1
+    game.player_health = minf(100.0, game.player_health + 32.0)
+    _toast("FIELD DRESSING APPLIED")
+
+func _drink_water() -> void:
+    if int(inventory.get("WATER", 0)) <= 0:
+        _toast("NO CLEAN WATER")
+        return
+    inventory["WATER"] -= 1
+    game.hydration = minf(100.0, game.hydration + 38.0)
+    _toast("HYDRATION RESTORED")
+
+func _eat_ration() -> void:
+    if int(inventory.get("RATION", 0)) <= 0:
+        _toast("NO RATIONS")
+        return
+    inventory["RATION"] -= 1
+    game.hunger = minf(100.0, game.hunger + 42.0)
+    _toast("RATION CONSUMED")
+
 func _toggle_mask() -> void:
+    if not mask_on and filter_integrity <= 0.0:
+        if int(inventory.get("FILTER", 0)) <= 0:
+            _toast("NO SPARE FILTER")
+            return
+        inventory["FILTER"] -= 1
+        filter_integrity = 100.0
+    mask_on = not mask_on
     mask_on = not mask_on
     _toast("FILTER MASK: " + ("ON" if mask_on else "OFF"))
 
