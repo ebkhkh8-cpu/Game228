@@ -56,6 +56,7 @@ var flashlight_on := false
 var flashlight_battery := 100.0
 var shelter_label: Label
 var inside_shelter := false
+var survival_systems: Node
 
 func _ready() -> void:
     _world()
@@ -95,6 +96,9 @@ func _ready() -> void:
         targets.append(target)
     _spawn_mutant(Vector3(4.0, 0.9, -28.0))
     _spawn_mutant(Vector3(-10.0, 0.9, -42.0))
+    survival_systems = preload("res://scripts/survival_systems.gd").new()
+    add_child(survival_systems)
+    survival_systems.setup(self)
 
     var campaign := Node.new()
     campaign.set_script(preload("res://scripts/campaign_systems.gd"))
@@ -514,6 +518,11 @@ func _ui() -> void:
     _button(root, "SCAN", Vector2(-385, -55), Vector2(105, 60), _scan_anomalies)
     _button(root, "SUPPLY", Vector2(-500, -55), Vector2(105, 60), _use_supply)
     _button(root, "LIGHT", Vector2(-500, -145), Vector2(105, 78), _toggle_flashlight)
+    _button(root, "USE", Vector2(-615, -145), Vector2(100, 78), _interact_system)
+    _button(root, "MASK", Vector2(-615, -55), Vector2(100, 60), _mask_system)
+    _button(root, "RADIO", Vector2(-730, -145), Vector2(100, 78), _radio_system)
+    _button(root, "MAP", Vector2(-730, -55), Vector2(100, 60), _map_system)
+    _button(root, "MED", Vector2(-845, -145), Vector2(100, 78), _med_system)
     var hint := Label.new()
     hint.text = "LEFT: MOVE     RIGHT: LOOK"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -584,6 +593,8 @@ func _process(delta: float) -> void:
         if is_instance_valid(street_light):
             street_light.light_energy = night_lamp_energy
     recoil_amount = move_toward(recoil_amount, 0.0, delta * 2.8)
+    if is_instance_valid(survival_systems):
+        survival_systems.tick(delta)
     if is_instance_valid(weapon_model):
         weapon_model.position.y = -0.30 + recoil_amount * 0.12
         weapon_model.position.z = -0.82 + recoil_amount * 0.16
@@ -809,9 +820,32 @@ func _build_shelter() -> void:
     add_child(sign)
 
 func _use_supply() -> void:
-    hunger = minf(100.0, hunger + 28.0)
-    hydration = minf(100.0, hydration + 32.0)
-    sleepiness = maxf(0.0, sleepiness - 12.0)
+    if is_instance_valid(survival_systems):
+        survival_systems.use_supply()
+    _status()
+
+func _interact_system() -> void:
+    if is_instance_valid(survival_systems):
+        survival_systems.interact()
+    _status()
+
+func _mask_system() -> void:
+    if is_instance_valid(survival_systems):
+        survival_systems.toggle_mask()
+    _status()
+
+func _radio_system() -> void:
+    if is_instance_valid(survival_systems):
+        survival_systems.radio_scan()
+    _status()
+
+func _map_system() -> void:
+    if is_instance_valid(survival_systems):
+        survival_systems.toggle_map()
+
+func _med_system() -> void:
+    if is_instance_valid(survival_systems):
+        survival_systems.use_medkit()
     _status()
 
 func _scan_anomalies() -> void:
