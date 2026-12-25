@@ -100,10 +100,6 @@ func _ready() -> void:
     add_child(survival_systems)
     survival_systems.setup(self)
 
-    var campaign := Node.new()
-    campaign.set_script(preload("res://scripts/campaign_systems.gd"))
-    add_child(campaign)
-    campaign.setup(self)
 
 func _spawn_mutant(origin: Vector3) -> void:
     var mutant := CharacterBody3D.new()
