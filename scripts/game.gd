@@ -40,6 +40,12 @@ var geiger_label: Label
 var artifact_label: Label
 var anomaly_label: Label
 var scan_pulse := 0.0
+var hunger := 100.0
+var hydration := 100.0
+var sleepiness := 0.0
+var wetness := 0.0
+var needs_label: Label
+var artifact_effect := "NONE"
 
 func _ready() -> void:
     _world()
@@ -153,6 +159,35 @@ func _build_anomaly_zones() -> void:
         zone.add_child(visual)
         add_child(zone)
         anomalies.append(zone)
+        _spawn_artifact(zone.position + Vector3(1.25, 0.35, 1.1), i)
+
+func _spawn_artifact(origin: Vector3, index: int) -> void:
+    var pickup := Area3D.new()
+    pickup.position = origin
+    var collision := CollisionShape3D.new()
+    var sphere := SphereShape3D.new()
+    sphere.radius = 0.85
+    collision.shape = sphere
+    pickup.add_child(collision)
+    var visual := MeshInstance3D.new()
+    var mesh := SphereMesh.new()
+    mesh.radius = 0.28
+    mesh.height = 0.56
+    visual.mesh = mesh
+    var material := StandardMaterial3D.new()
+    material.albedo_color = Color(0.20, 0.82, 0.72) if index % 2 == 0 else Color(0.80, 0.55, 0.20)
+    material.emission_enabled = true
+    material.emission = material.albedo_color
+    material.emission_energy_multiplier = 1.7
+    visual.material_override = material
+    pickup.add_child(visual)
+    pickup.body_entered.connect(func(body: Node3D) -> void:
+        if body == player:
+            artifacts += 1
+            artifact_effect = "RESISTANCE" if index % 2 == 0 else "OVERLOAD"
+            pickup.queue_free()
+    )
+    add_child(pickup)
 
 func _build_street_lamps() -> void:
     street_lights.clear()
@@ -388,6 +423,10 @@ func _ui() -> void:
     artifact_label.position = Vector2(22, 104)
     artifact_label.add_theme_font_size_override("font_size", 18)
     root.add_child(artifact_label)
+    needs_label = Label.new()
+    needs_label.position = Vector2(22, 130)
+    needs_label.add_theme_font_size_override("font_size", 16)
+    root.add_child(needs_label)
     var cross := Label.new()
     cross.text = "+"
     cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -400,6 +439,7 @@ func _ui() -> void:
     _button(root, "SWAP", Vector2(-270, -35), Vector2(90, 60), _swap)
     _button(root, "RUN", Vector2(-385, -145), Vector2(105, 78), _toggle_sprint)
     _button(root, "SCAN", Vector2(-385, -55), Vector2(105, 60), _scan_anomalies)
+    _button(root, "SUPPLY", Vector2(-500, -55), Vector2(105, 60), _use_supply)
     var hint := Label.new()
     hint.text = "LEFT: MOVE     RIGHT: LOOK"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -456,6 +496,10 @@ func _input(event: InputEvent) -> void:
 func _process(delta: float) -> void:
     animation_clock += delta
     day_clock = fposmod(day_clock + delta / 360.0, 1.0)
+    hunger = maxf(0.0, hunger - delta * 0.045)
+    hydration = maxf(0.0, hydration - delta * 0.075)
+    sleepiness = minf(100.0, sleepiness + delta * 0.018)
+    wetness = move_toward(wetness, 0.0, delta * 0.01)
     day_brightness = clampf(0.5 + 0.5 * cos((day_clock - 0.5) * TAU), 0.12, 1.0)
     sun_light.light_energy = 0.12 + day_brightness * 0.88
     sun_light.rotation_degrees.x = -25.0 - (1.0 - day_brightness) * 130.0
@@ -487,7 +531,8 @@ func _process(delta: float) -> void:
         var clicks := int(clampf(radiation_level * 2.0, 0.0, 30.0))
         geiger_label.text = "GEIGER  %02d CPM" % clicks
         anomaly_label.text = "FIELD: " + anomaly_status
-        artifact_label.text = "ARTIFACTS: %d" % artifacts
+        artifact_label.text = "ARTIFACTS: %d  |  %s" % [artifacts, artifact_effect]
+        needs_label.text = "FOOD %03d   WATER %03d   FATIGUE %03d" % [int(hunger), int(hydration), int(sleepiness)]
     if not is_instance_valid(player_visual):
         return
     var moving := move_input.length() > 0.08
@@ -572,6 +617,12 @@ func _spawn_tracer(start: Vector3, finish: Vector3) -> void:
     tracer.material_override = material
     add_child(tracer)
     get_tree().create_timer(0.07).timeout.connect(tracer.queue_free)
+
+func _use_supply() -> void:
+    hunger = minf(100.0, hunger + 28.0)
+    hydration = minf(100.0, hydration + 32.0)
+    sleepiness = maxf(0.0, sleepiness - 12.0)
+    _status()
 
 func _scan_anomalies() -> void:
     scan_pulse = 1.0
