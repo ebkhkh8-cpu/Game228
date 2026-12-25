@@ -14,6 +14,12 @@ var ammo := 24
 var weapon := 0
 var targets: Array[Node3D] = []
 var hud: Label
+var stamina := 100.0
+var sprint_enabled := false
+var day_clock := 0.5
+var day_brightness := 1.0
+var world_environment: Environment
+var sun_light: DirectionalLight3D
 var animation_clock := 0.0
 var player_visual: Node3D
 var player_left_leg: MeshInstance3D
@@ -70,12 +76,13 @@ func _world() -> void:
     e.fog_enabled = true
     e.fog_light_color = Color(0.40, 0.45, 0.49)
     e.fog_density = 0.004
+    world_environment = e
     env.environment = e
     add_child(env)
-    var sun := DirectionalLight3D.new()
-    sun.rotation_degrees = Vector3(-48, -30, 0)
-    sun.shadow_enabled = true
-    add_child(sun)
+    sun_light = DirectionalLight3D.new()
+    sun_light.rotation_degrees = Vector3(-25, -30, 0)
+    sun_light.shadow_enabled = true
+    add_child(sun_light)
     _block(Vector3(0, -0.6, 0), Vector3(100, 1, 100), Color(0.16, 0.18, 0.16), true)
     _block(Vector3(0, -0.02, 0), Vector3(12, 0.06, 100), Color(0.08, 0.09, 0.10), false)
     for i in range(-4, 5):
@@ -196,6 +203,7 @@ func _ui() -> void:
     _button(root, "RELOAD", Vector2(-270, -105), Vector2(105, 60), _reload)
     _button(root, "JUMP", Vector2(-145, -55), Vector2(90, 60), _jump)
     _button(root, "SWAP", Vector2(-270, -35), Vector2(90, 60), _swap)
+    _button(root, "RUN", Vector2(-385, -145), Vector2(105, 78), _toggle_sprint)
     var hint := Label.new()
     hint.text = "LEFT: MOVE     RIGHT: LOOK"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -251,6 +259,12 @@ func _input(event: InputEvent) -> void:
 
 func _process(delta: float) -> void:
     animation_clock += delta
+    day_clock = fposmod(day_clock + delta / 360.0, 1.0)
+    day_brightness = clampf(0.5 + 0.5 * cos((day_clock - 0.5) * TAU), 0.12, 1.0)
+    sun_light.light_energy = 0.12 + day_brightness * 0.88
+    sun_light.rotation_degrees.x = -25.0 - (1.0 - day_brightness) * 130.0
+    world_environment.ambient_light_energy = 0.22 + day_brightness * 0.48
+    world_environment.fog_density = 0.003 + (1.0 - day_brightness) * 0.003
     if not is_instance_valid(player_visual):
         return
     var moving := move_input.length() > 0.08
@@ -278,8 +292,17 @@ func _physics_process(delta: float) -> void:
     if Input.is_key_pressed(KEY_A): input.x -= 1
     if Input.is_key_pressed(KEY_D): input.x += 1
     var direction := (player.transform.basis * Vector3(input.x, 0, input.y)).normalized()
-    player.velocity.x = direction.x * SPEED
-    player.velocity.z = direction.z * SPEED
+    var moving := input.length() > 0.08
+    var current_speed := SPEED
+    if sprint_enabled and moving and stamina > 0.0:
+        current_speed = SPEED * 1.55
+        stamina = maxf(0.0, stamina - 24.0 * delta)
+        if stamina <= 0.0:
+            sprint_enabled = false
+    else:
+        stamina = minf(100.0, stamina + 16.0 * delta)
+    player.velocity.x = direction.x * current_speed
+    player.velocity.z = direction.z * current_speed
     if not player.is_on_floor():
         player.velocity.y -= 22.0 * delta
     player.move_and_slide()
@@ -346,6 +369,11 @@ func _swap() -> void:
     weapon = (weapon + 1) % 3
     _status()
 
+func _toggle_sprint() -> void:
+    sprint_enabled = not sprint_enabled
+    _status()
+
 func _status() -> void:
     var names := ["RIFLE", "MELEE", "THROW"]
-    hud.text = "DEAD ZONE   |   HP 100   |   %s   |   AMMO %02d   |   TARGETS %d" % [names[weapon], ammo, targets.size()]
+    var phase := "NIGHT" if day_brightness < 0.32 else "DAY"
+    hud.text = "DEAD ZONE   |   %s   |   HP 100   |   STA %03d   |   %s   |   AMMO %02d   |   TARGETS %d" % [phase, int(stamina), names[weapon], ammo, targets.size()]
