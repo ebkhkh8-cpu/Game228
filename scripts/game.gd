@@ -8,6 +8,7 @@ var pitch := -0.15
 var move_input := Vector2.ZERO
 var move_finger := -1
 var look_finger := -1
+var move_origin := Vector2.ZERO
 var last_look := Vector2.ZERO
 var ammo := 24
 var weapon := 0
@@ -19,14 +20,22 @@ func _ready() -> void:
     _player()
     _ui()
     for i in range(5):
-        var target := MeshInstance3D.new()
+        var target := StaticBody3D.new()
+        var collision := CollisionShape3D.new()
+        var capsule_shape := CapsuleShape3D.new()
+        capsule_shape.radius = 0.42
+        capsule_shape.height = 1.8
+        collision.shape = capsule_shape
+        target.add_child(collision)
+        var visual := MeshInstance3D.new()
         var mesh := CapsuleMesh.new()
         mesh.radius = 0.42
         mesh.height = 1.8
-        target.mesh = mesh
+        visual.mesh = mesh
         var mat := StandardMaterial3D.new()
         mat.albedo_color = Color(0.45, 0.20, 0.16)
-        target.material_override = mat
+        visual.material_override = mat
+        target.add_child(visual)
         target.position = Vector3(i * 4 - 8, 0.9, -12 - (i % 2) * 7)
         add_child(target)
         targets.append(target)
@@ -151,6 +160,8 @@ func _input(event: InputEvent) -> void:
         if event.pressed:
             if event.position.x < screen_width * 0.45 and move_finger == -1:
                 move_finger = event.index
+                move_origin = event.position
+                move_input = Vector2.ZERO
             elif look_finger == -1:
                 look_finger = event.index
                 last_look = event.position
@@ -162,7 +173,7 @@ func _input(event: InputEvent) -> void:
                 look_finger = -1
     elif event is InputEventScreenDrag:
         if event.index == move_finger:
-            move_input = Vector2(event.relative.x, event.relative.y).limit_length(85) / 85.0
+            move_input = (event.position - move_origin).limit_length(85) / 85.0
         elif event.index == look_finger:
             var delta := event.position - last_look
             yaw -= delta.x * 0.003
@@ -190,6 +201,12 @@ func _physics_process(delta: float) -> void:
     player.move_and_slide()
 
 func _fire() -> void:
+    if weapon == 1:
+        _melee()
+        return
+    if weapon == 2:
+        _throw()
+        return
     if ammo <= 0:
         _reload()
         return
@@ -199,12 +216,38 @@ func _fire() -> void:
     var query := PhysicsRayQueryParameters3D.create(start, finish)
     query.exclude = [player]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
-    if not hit.is_empty():
-        for target in targets:
-            if is_instance_valid(target) and hit.collider == target:
-                targets.erase(target)
-                target.queue_free()
-                break
+    _remove_hit_target(hit)
+    _status()
+
+func _remove_hit_target(hit: Dictionary) -> void:
+    if hit.is_empty():
+        return
+    var victim: Node = hit.get("collider")
+    if targets.has(victim):
+        targets.erase(victim)
+        victim.queue_free()
+
+func _melee() -> void:
+    var nearest: Node3D = null
+    var nearest_distance := 2.4
+    for target in targets:
+        if is_instance_valid(target):
+            var distance := player.global_position.distance_to(target.global_position)
+            if distance < nearest_distance:
+                nearest = target
+                nearest_distance = distance
+    if nearest != null:
+        targets.erase(nearest)
+        nearest.queue_free()
+    _status()
+
+func _throw() -> void:
+    # Arcade-style fictional projectile: a short-range glowing pulse.
+    var start := camera.global_position
+    var finish := start + -camera.global_transform.basis.z * 18.0
+    var query := PhysicsRayQueryParameters3D.create(start, finish)
+    query.exclude = [player]
+    _remove_hit_target(get_world_3d().direct_space_state.intersect_ray(query))
     _status()
 
 func _reload() -> void:
