@@ -1,6 +1,6 @@
 extends Node
 
-var game: Node3D
+var game
 var overlay: ColorRect
 var info: Label
 var notebook: Panel
