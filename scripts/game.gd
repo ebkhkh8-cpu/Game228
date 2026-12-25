@@ -28,6 +28,18 @@ var player_right_leg: MeshInstance3D
 var player_left_arm: MeshInstance3D
 var player_right_arm: MeshInstance3D
 var target_visuals: Array[MeshInstance3D] = []
+var first_person_arms: Node3D
+var weapon_model: Node3D
+var muzzle_flash: OmniLight3D
+var recoil_amount := 0.0
+var anomalies: Array[Node3D] = []
+var artifacts := 0
+var radiation_level := 0.0
+var anomaly_status := "CLEAR"
+var geiger_label: Label
+var artifact_label: Label
+var anomaly_label: Label
+var scan_pulse := 0.0
 
 func _ready() -> void:
     _world()
@@ -92,6 +104,55 @@ func _world() -> void:
     for i in range(16):
         _block(Vector3(float((i * 17) % 35) - 17, 0.7, float((i * 23) % 80) - 40), Vector3(2.2, 1.4, 1.2), Color(0.29, 0.30, 0.28), true)
     _build_street_lamps()
+    _build_anomaly_zones()
+    _build_building_details()
+
+func _build_building_details() -> void:
+    var window_material := StandardMaterial3D.new()
+    window_material.albedo_color = Color(0.10, 0.15, 0.17)
+    window_material.metallic = 0.25
+    window_material.roughness = 0.45
+    var lit_material := StandardMaterial3D.new()
+    lit_material.albedo_color = Color(0.58, 0.42, 0.25)
+    lit_material.emission_enabled = true
+    lit_material.emission = Color(0.28, 0.15, 0.06)
+    for row in range(3):
+        for col in range(9):
+            var x := float(col * 11) - 44.0
+            var z := -13.35 if row % 2 == 0 else 20.1
+            var window := MeshInstance3D.new()
+            var pane := BoxMesh.new()
+            pane.size = Vector3(1.0, 1.15, 0.07)
+            window.mesh = pane
+            window.position = Vector3(x, 1.0 + float(row) * 2.0, z)
+            window.material_override = lit_material if (row + col) % 7 == 0 else window_material
+            add_child(window)
+
+func _build_anomaly_zones() -> void:
+    for i in range(3):
+        var zone := Area3D.new()
+        zone.position = Vector3(-5.0 + float(i) * 5.0, 0.25, -10.0 - float(i) * 12.0)
+        var collision := CollisionShape3D.new()
+        var sphere := SphereShape3D.new()
+        sphere.radius = 3.2
+        collision.shape = sphere
+        zone.add_child(collision)
+        var visual := MeshInstance3D.new()
+        var ring := TorusMesh.new()
+        ring.inner_radius = 2.35
+        ring.outer_radius = 2.48
+        visual.mesh = ring
+        visual.rotation.x = deg_to_rad(90)
+        var material := StandardMaterial3D.new()
+        material.albedo_color = Color(0.28, 0.75, 0.72, 0.55)
+        material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+        material.emission_enabled = true
+        material.emission = Color(0.05, 0.35, 0.32)
+        material.emission_energy_multiplier = 1.4
+        visual.material_override = material
+        zone.add_child(visual)
+        add_child(zone)
+        anomalies.append(zone)
 
 func _build_street_lamps() -> void:
     street_lights.clear()
@@ -199,6 +260,7 @@ func _player() -> void:
     head_mesh.height = 0.44
     head.mesh = head_mesh
     head.position = Vector3(0, 0.78, 0)
+    head.visible = false
     var head_material := StandardMaterial3D.new()
     head_material.albedo_color = Color(0.30, 0.37, 0.38)
     head_material.metallic = 0.12
@@ -219,13 +281,76 @@ func _player() -> void:
     add_child(player)
 
     var pivot := Node3D.new()
-    pivot.position.y = 0.6
+    pivot.position.y = 0.58
     player.add_child(pivot)
     camera = Camera3D.new()
-    camera.position = Vector3(0, 2.0, 5.8)
-    camera.rotation.x = deg_to_rad(-12)
+    camera.position = Vector3(0, 0.0, 0.0)
+    camera.rotation.x = deg_to_rad(-2)
     camera.current = true
+    camera.fov = 86.0
     pivot.add_child(camera)
+    _build_first_person_viewmodel()
+    
+func _build_first_person_viewmodel() -> void:
+    first_person_arms = Node3D.new()
+    camera.add_child(first_person_arms)
+    var arm_material := StandardMaterial3D.new()
+    arm_material.albedo_color = Color(0.18, 0.22, 0.20)
+    arm_material.roughness = 0.92
+    var sleeve_left := MeshInstance3D.new()
+    var sleeve_left_mesh := CapsuleMesh.new()
+    sleeve_left_mesh.radius = 0.105
+    sleeve_left_mesh.height = 0.62
+    sleeve_left.mesh = sleeve_left_mesh
+    sleeve_left.position = Vector3(-0.31, -0.37, -0.55)
+    sleeve_left.rotation.z = deg_to_rad(-28)
+    sleeve_left.material_override = arm_material
+    first_person_arms.add_child(sleeve_left)
+    var sleeve_right := MeshInstance3D.new()
+    var sleeve_right_mesh := CapsuleMesh.new()
+    sleeve_right_mesh.radius = 0.105
+    sleeve_right_mesh.height = 0.62
+    sleeve_right.mesh = sleeve_right_mesh
+    sleeve_right.position = Vector3(0.31, -0.37, -0.55)
+    sleeve_right.rotation.z = deg_to_rad(28)
+    sleeve_right.material_override = arm_material
+    first_person_arms.add_child(sleeve_right)
+    weapon_model = Node3D.new()
+    weapon_model.position = Vector3(0.23, -0.30, -0.82)
+    first_person_arms.add_child(weapon_model)
+    var receiver := MeshInstance3D.new()
+    var receiver_mesh := BoxMesh.new()
+    receiver_mesh.size = Vector3(0.16, 0.16, 0.66)
+    receiver.mesh = receiver_mesh
+    var weapon_material := StandardMaterial3D.new()
+    weapon_material.albedo_color = Color(0.075, 0.085, 0.08)
+    weapon_material.metallic = 0.72
+    weapon_material.roughness = 0.55
+    receiver.material_override = weapon_material
+    weapon_model.add_child(receiver)
+    var barrel := MeshInstance3D.new()
+    var barrel_mesh := CylinderMesh.new()
+    barrel_mesh.top_radius = 0.027
+    barrel_mesh.bottom_radius = 0.035
+    barrel_mesh.height = 0.42
+    barrel.mesh = barrel_mesh
+    barrel.rotation.x = deg_to_rad(90)
+    barrel.position.z = -0.49
+    barrel.material_override = weapon_material
+    weapon_model.add_child(barrel)
+    var sight := MeshInstance3D.new()
+    var sight_mesh := BoxMesh.new()
+    sight_mesh.size = Vector3(0.045, 0.07, 0.12)
+    sight.mesh = sight_mesh
+    sight.position = Vector3(0, 0.11, -0.10)
+    sight.material_override = weapon_material
+    weapon_model.add_child(sight)
+    muzzle_flash = OmniLight3D.new()
+    muzzle_flash.position = Vector3(0, 0, -0.78)
+    muzzle_flash.light_color = Color(1.0, 0.62, 0.24)
+    muzzle_flash.omni_range = 4.0
+    muzzle_flash.light_energy = 0.0
+    weapon_model.add_child(muzzle_flash)
 
 func _make_capsule_part(parent: Node3D, radius: float, height: float, part_position: Vector3, color: Color) -> MeshInstance3D:
     var part := MeshInstance3D.new()
@@ -251,6 +376,18 @@ func _ui() -> void:
     hud.position = Vector2(22, 18)
     hud.add_theme_font_size_override("font_size", 22)
     root.add_child(hud)
+    geiger_label = Label.new()
+    geiger_label.position = Vector2(22, 52)
+    geiger_label.add_theme_font_size_override("font_size", 18)
+    root.add_child(geiger_label)
+    anomaly_label = Label.new()
+    anomaly_label.position = Vector2(22, 78)
+    anomaly_label.add_theme_font_size_override("font_size", 18)
+    root.add_child(anomaly_label)
+    artifact_label = Label.new()
+    artifact_label.position = Vector2(22, 104)
+    artifact_label.add_theme_font_size_override("font_size", 18)
+    root.add_child(artifact_label)
     var cross := Label.new()
     cross.text = "+"
     cross.set_anchors_and_offsets_preset(Control.PRESET_CENTER)
@@ -262,6 +399,7 @@ func _ui() -> void:
     _button(root, "JUMP", Vector2(-145, -55), Vector2(90, 60), _jump)
     _button(root, "SWAP", Vector2(-270, -35), Vector2(90, 60), _swap)
     _button(root, "RUN", Vector2(-385, -145), Vector2(105, 78), _toggle_sprint)
+    _button(root, "SCAN", Vector2(-385, -55), Vector2(105, 60), _scan_anomalies)
     var hint := Label.new()
     hint.text = "LEFT: MOVE     RIGHT: LOOK"
     hint.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
@@ -327,6 +465,29 @@ func _process(delta: float) -> void:
     for street_light in street_lights:
         if is_instance_valid(street_light):
             street_light.light_energy = night_lamp_energy
+    recoil_amount = move_toward(recoil_amount, 0.0, delta * 2.8)
+    if is_instance_valid(weapon_model):
+        weapon_model.position.y = -0.30 + recoil_amount * 0.12
+        weapon_model.position.z = -0.82 + recoil_amount * 0.16
+        muzzle_flash.light_energy = maxf(0.0, muzzle_flash.light_energy - delta * 18.0)
+    radiation_level = 0.0
+    anomaly_status = "CLEAR"
+    var closest_anomaly := 999.0
+    for zone in anomalies:
+        if is_instance_valid(zone):
+            var distance := player.global_position.distance_to(zone.global_position)
+            if distance < closest_anomaly:
+                closest_anomaly = distance
+            if distance < 3.2:
+                radiation_level += (3.2 - distance) * 3.5
+                anomaly_status = "GRAVITY DISTORTION"
+    if closest_anomaly < 3.2:
+        player.velocity.y += sin(animation_clock * 8.0) * 0.45
+    if is_instance_valid(geiger_label):
+        var clicks := int(clampf(radiation_level * 2.0, 0.0, 30.0))
+        geiger_label.text = "GEIGER  %02d CPM" % clicks
+        anomaly_label.text = "FIELD: " + anomaly_status
+        artifact_label.text = "ARTIFACTS: %d" % artifacts
     if not is_instance_valid(player_visual):
         return
     var moving := move_input.length() > 0.08
@@ -382,12 +543,43 @@ func _fire() -> void:
         _reload()
         return
     ammo -= 1
+    recoil_amount = 1.0
+    muzzle_flash.light_energy = 2.4
     var start := camera.global_position
     var finish := start + -camera.global_transform.basis.z * 70.0
     var query := PhysicsRayQueryParameters3D.create(start, finish)
     query.exclude = [player]
     var hit := get_world_3d().direct_space_state.intersect_ray(query)
+    var finish_point: Vector3 = hit.get("position", finish)
+    _spawn_tracer(start, finish_point)
     _remove_hit_target(hit)
+    _status()
+
+func _spawn_tracer(start: Vector3, finish: Vector3) -> void:
+    var tracer := MeshInstance3D.new()
+    var line := ImmediateMesh.new()
+    line.surface_begin(Mesh.PRIMITIVE_LINES)
+    line.surface_add_vertex(start)
+    line.surface_add_vertex(finish)
+    line.surface_end()
+    tracer.mesh = line
+    var material := StandardMaterial3D.new()
+    material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+    material.albedo_color = Color(1.0, 0.72, 0.32)
+    material.emission_enabled = true
+    material.emission = Color(1.0, 0.42, 0.12)
+    material.emission_energy_multiplier = 2.0
+    tracer.material_override = material
+    add_child(tracer)
+    get_tree().create_timer(0.07).timeout.connect(tracer.queue_free)
+
+func _scan_anomalies() -> void:
+    scan_pulse = 1.0
+    var closest := 999.0
+    for zone in anomalies:
+        if is_instance_valid(zone):
+            closest = minf(closest, player.global_position.distance_to(zone.global_position))
+    anomaly_status = "SIGNAL FOUND" if closest < 24.0 else "NO SIGNAL"
     _status()
 
 func _remove_hit_target(hit: Dictionary) -> void:
