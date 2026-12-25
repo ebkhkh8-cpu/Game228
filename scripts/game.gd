@@ -57,6 +57,7 @@ var flashlight_battery := 100.0
 var shelter_label: Label
 var inside_shelter := false
 var survival_systems: Node
+var dead_zone_features: Node
 
 func _ready() -> void:
     _world()
@@ -99,6 +100,9 @@ func _ready() -> void:
     survival_systems = preload("res://scripts/survival_systems.gd").new()
     add_child(survival_systems)
     survival_systems.setup(self)
+    dead_zone_features = preload("res://scripts/dead_zone_features.gd").new()
+    add_child(dead_zone_features)
+    dead_zone_features.setup(self)
 
 
 func _spawn_mutant(origin: Vector3) -> void:
@@ -612,6 +616,8 @@ func _process(delta: float) -> void:
         player_health = minf(100.0, player_health + delta * 0.45)
     if is_instance_valid(survival_systems):
         survival_systems.tick(delta)
+    if is_instance_valid(dead_zone_features):
+        dead_zone_features.tick(delta)
     if flashlight_on:
         flashlight_battery = maxf(0.0, flashlight_battery - delta * 0.42)
         if flashlight_battery <= 0.0:
@@ -821,6 +827,8 @@ func _use_supply() -> void:
     _status()
 
 func _interact_system() -> void:
+    if is_instance_valid(dead_zone_features):
+        dead_zone_features.interact()
     if is_instance_valid(survival_systems):
         survival_systems.interact()
     _status()
