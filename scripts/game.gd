@@ -175,9 +175,9 @@ func _input(event: InputEvent) -> void:
         if event.index == move_finger:
             move_input = (event.position - move_origin).limit_length(85) / 85.0
         elif event.index == look_finger:
-            var delta := event.position - last_look
-            yaw -= delta.x * 0.003
-            pitch = clampf(pitch - delta.y * 0.003, -0.65, 0.18)
+            var look_delta: Vector2 = event.position - last_look
+            yaw -= look_delta.x * 0.003
+            pitch = clampf(pitch - look_delta.y * 0.003, -0.65, 0.18)
             last_look = event.position
             player.rotation.y = yaw
             camera.rotation.x = pitch
