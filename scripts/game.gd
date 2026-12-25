@@ -14,6 +14,13 @@ var ammo := 24
 var weapon := 0
 var targets: Array[Node3D] = []
 var hud: Label
+var animation_clock := 0.0
+var player_visual: Node3D
+var player_left_leg: MeshInstance3D
+var player_right_leg: MeshInstance3D
+var player_left_arm: MeshInstance3D
+var player_right_arm: MeshInstance3D
+var target_visuals: Array[MeshInstance3D] = []
 
 func _ready() -> void:
     _world()
@@ -36,6 +43,18 @@ func _ready() -> void:
         mat.albedo_color = Color(0.45, 0.20, 0.16)
         visual.material_override = mat
         target.add_child(visual)
+        target_visuals.append(visual)
+        var head := MeshInstance3D.new()
+        var head_mesh := SphereMesh.new()
+        head_mesh.radius = 0.22
+        head_mesh.height = 0.44
+        head.mesh = head_mesh
+        head.position = Vector3(0, 0.78, 0)
+        var head_material := StandardMaterial3D.new()
+        head_material.albedo_color = Color(0.30, 0.34, 0.34)
+        head_material.roughness = 0.88
+        head.material_override = head_material
+        target.add_child(head)
         target.position = Vector3(i * 4 - 8, 0.9, -12 - (i % 2) * 7)
         add_child(target)
         targets.append(target)
@@ -48,6 +67,9 @@ func _world() -> void:
     e.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
     e.ambient_light_color = Color(0.48, 0.53, 0.60)
     e.ambient_light_energy = 0.7
+    e.fog_enabled = true
+    e.fog_light_color = Color(0.40, 0.45, 0.49)
+    e.fog_density = 0.004
     env.environment = e
     add_child(env)
     var sun := DirectionalLight3D.new()
@@ -95,16 +117,42 @@ func _player() -> void:
     shape.height = 1.8
     collision.shape = shape
     player.add_child(collision)
-    var visual := MeshInstance3D.new()
-    var capsule := CapsuleMesh.new()
-    capsule.radius = 0.4
-    capsule.height = 1.8
-    visual.mesh = capsule
-    var material := StandardMaterial3D.new()
-    material.albedo_color = Color(0.10, 0.16, 0.17)
-    visual.material_override = material
-    player.add_child(visual)
+
+    player_visual = Node3D.new()
+    player.add_child(player_visual)
+    _make_capsule_part(player_visual, 0.31, 1.12, Vector3(0, 0.04, 0), Color(0.10, 0.16, 0.17))
+    player_left_leg = _make_capsule_part(player_visual, 0.14, 0.74, Vector3(-0.17, -0.55, 0), Color(0.07, 0.10, 0.11))
+    player_right_leg = _make_capsule_part(player_visual, 0.14, 0.74, Vector3(0.17, -0.55, 0), Color(0.07, 0.10, 0.11))
+    player_left_arm = _make_capsule_part(player_visual, 0.11, 0.72, Vector3(-0.40, 0.02, 0), Color(0.12, 0.18, 0.19))
+    player_right_arm = _make_capsule_part(player_visual, 0.11, 0.72, Vector3(0.40, 0.02, 0), Color(0.12, 0.18, 0.19))
+    player_left_arm.rotation.z = deg_to_rad(-18)
+    player_right_arm.rotation.z = deg_to_rad(18)
+
+    var head := MeshInstance3D.new()
+    var head_mesh := SphereMesh.new()
+    head_mesh.radius = 0.22
+    head_mesh.height = 0.44
+    head.mesh = head_mesh
+    head.position = Vector3(0, 0.78, 0)
+    var head_material := StandardMaterial3D.new()
+    head_material.albedo_color = Color(0.30, 0.37, 0.38)
+    head_material.metallic = 0.12
+    head_material.roughness = 0.72
+    head.material_override = head_material
+    player_visual.add_child(head)
+
+    var backpack := MeshInstance3D.new()
+    var backpack_mesh := BoxMesh.new()
+    backpack_mesh.size = Vector3(0.43, 0.52, 0.22)
+    backpack.mesh = backpack_mesh
+    backpack.position = Vector3(0, 0.03, 0.31)
+    var backpack_material := StandardMaterial3D.new()
+    backpack_material.albedo_color = Color(0.055, 0.075, 0.08)
+    backpack_material.roughness = 0.95
+    backpack.material_override = backpack_material
+    player_visual.add_child(backpack)
     add_child(player)
+
     var pivot := Node3D.new()
     pivot.position.y = 0.6
     player.add_child(pivot)
@@ -113,6 +161,20 @@ func _player() -> void:
     camera.rotation.x = deg_to_rad(-12)
     camera.current = true
     pivot.add_child(camera)
+
+func _make_capsule_part(parent: Node3D, radius: float, height: float, part_position: Vector3, color: Color) -> MeshInstance3D:
+    var part := MeshInstance3D.new()
+    var part_mesh := CapsuleMesh.new()
+    part_mesh.radius = radius
+    part_mesh.height = height
+    part.mesh = part_mesh
+    part.position = part_position
+    var material := StandardMaterial3D.new()
+    material.albedo_color = color
+    material.roughness = 0.86
+    part.material_override = material
+    parent.add_child(part)
+    return part
 
 func _ui() -> void:
     var layer := CanvasLayer.new()
@@ -186,6 +248,28 @@ func _input(event: InputEvent) -> void:
         pitch = clampf(pitch - event.relative.y * 0.003, -0.65, 0.18)
         player.rotation.y = yaw
         camera.rotation.x = pitch
+
+func _process(delta: float) -> void:
+    animation_clock += delta
+    if not is_instance_valid(player_visual):
+        return
+    var moving := move_input.length() > 0.08
+    moving = moving or Input.is_key_pressed(KEY_W) or Input.is_key_pressed(KEY_A)
+    moving = moving or Input.is_key_pressed(KEY_S) or Input.is_key_pressed(KEY_D)
+    var blend := clampf(delta * 12.0, 0.0, 1.0)
+    var gait := sin(animation_clock * 10.5) * 0.46 if moving else 0.0
+    player_left_leg.rotation.x = lerpf(player_left_leg.rotation.x, gait, blend)
+    player_right_leg.rotation.x = lerpf(player_right_leg.rotation.x, -gait, blend)
+    player_left_arm.rotation.x = lerpf(player_left_arm.rotation.x, -gait * 0.58, blend)
+    player_right_arm.rotation.x = lerpf(player_right_arm.rotation.x, gait * 0.58, blend)
+    var bob_amount := 0.035 if moving else 0.008
+    var bob_speed := 10.5 if moving else 1.8
+    player_visual.position.y = sin(animation_clock * bob_speed) * bob_amount
+    player_visual.rotation.z = lerpf(player_visual.rotation.z, -move_input.x * 0.035, blend)
+    for i in range(target_visuals.size()):
+        var target_visual := target_visuals[i]
+        if is_instance_valid(target_visual):
+            target_visual.rotation.z = sin(animation_clock * 1.15 + float(i)) * 0.018
 
 func _physics_process(delta: float) -> void:
     var input := move_input
